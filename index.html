@@ -4716,8 +4716,9 @@ unSphere=function(c,sz,ring){let P;try{P=unPxPlanet(c,ring,false)}catch(e){retur
    ===================================================================== */
 const FC={list:[],loaded:false,loading:false,cur:null,bag:[],busy:false};
 async function fcLoad(){if(!sb){FC.list=store.get('jc_fortunes',[]);FC.loaded=true;return}
-  const r=await sb.from('fortunes').select('id,text,source').eq('active',true).order('sort').limit(1000);
-  FC.list=r.error?[]:r.data;FC.loaded=true}
+  let all=[];for(let from=0;from<50000;from+=1000){const r=await sb.from('fortunes').select('id,text,source').eq('active',true).order('sort').order('id').range(from,from+999);
+    if(r.error)break;all=all.concat(r.data);if(r.data.length<1000)break}
+  FC.list=all;FC.loaded=true}
 function fcPick(){if(!FC.list.length)return null;if(!FC.bag.length){FC.bag=FC.list.map((_,i)=>i);for(let i=FC.bag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[FC.bag[i],FC.bag[j]]=[FC.bag[j],FC.bag[i]]}
     if(FC.last&&FC.bag.length>1&&FC.list[FC.bag[FC.bag.length-1]].id===FC.last)FC.bag.unshift(FC.bag.pop())}
   const f=FC.list[FC.bag.pop()];FC.last=f.id;return f}
@@ -4747,16 +4748,21 @@ AD_TABS.splice(Math.max(0,AD_TABS.findIndex(t=>t[0]==='site')),0,['fortune','포
 {const f=adGo;adGo=async function(tab){if(tab!=='fortune')return f(tab);AD.tab=tab;AD.msg='';
   adm.innerHTML=`<div class="adw">${adHead('<button class="ad-link" data-ad="logout">로그아웃</button>')}<div class="ad-tabs">${AD_TABS.map(([k,l])=>`<button class="${k===tab?'on':''}" data-ad="tab" data-k="${k}">${l}</button>`).join('')}</div><div id="adBody"><p class="ad-empty">불러오는 중…</p></div></div>`;
   adFc()}}
-async function adFc(){const r=await sb.from('fortunes').select('*').order('sort').order('created_at').limit(2000);
+async function adFc(){let r,all=[];for(let from=0;from<50000;from+=1000){r=await sb.from('fortunes').select('*').order('sort').order('created_at').order('id').range(from,from+999);
+    if(r.error)break;all=all.concat(r.data);if(r.data.length<1000)break}
   if(r.error){$('#adBody').innerHTML=`<p class="ad-err">포춘쿠키를 불러오지 못했어요: ${escH(r.error.message)}</p><p class="ad-note">Supabase SQL Editor에서 fortune.sql을 실행해 주세요.</p>`;return}
-  AD.fc=r.data;adFcRender()}
-function adFcRender(){const L=AD.fc;
+  AD.fc=all;AD.fcQ='';AD.fcN=200;adFcRender()}
+function adFcRender(){const L=AD.fc,Q=(AD.fcQ||'').trim(),F=Q?L.filter(x=>(x.text+' '+(x.source||'')).includes(Q)):L.slice().reverse(),V=F.slice(0,AD.fcN||200);
   $('#adBody').innerHTML=`<div class="ad-bar"><span>쭈니의 한마디 ${L.filter(x=>x.active).length}개${L.some(x=>!x.active)?` · 숨김 ${L.filter(x=>!x.active).length}`:''}</span></div>
   <div class="ad-hp un-ad"><b>한꺼번에 넣기</b><p class="ad-note" style="margin:0">한 줄에 하나씩 적어 주세요. 출처는 <b>|</b> 뒤에 적어요. 예) 하츄 오늘도 고마워요 | 위버스 댓글 · 2025.12.03</p>
     <textarea id="fcT" rows="5" placeholder="쭈니가 한 말 | 출처"></textarea><div class="ad-hpm"><button class="on" data-fca="add">넣기</button><span class="ad-note" id="fcM"></span></div></div>
-  ${L.length?`<div class="ad-list" style="margin-top:12px">${L.map(x=>`<div class="ad-row${x.active?'':' off'}"><div class="ad-tx un-ad"><textarea data-ft="${x.id}" rows="2" maxlength="200">${escH(x.text)}</textarea><input data-fs="${x.id}" value="${escH(x.source||'')}" maxlength="40" placeholder="출처 (예: 위버스 댓글 · 2025.12.03)"></div>
-    <div class="ad-act"><button data-fca="save" data-id="${x.id}">저장</button><button data-fca="hide" data-id="${x.id}">${x.active?'숨기기':'보이기'}</button><button class="ad-del" data-fca="del" data-id="${x.id}">삭제</button></div></div>`).join('')}</div>`:'<p class="ad-empty">아직 넣은 한마디가 없어요</p>'}`}
+  ${L.length?`<input id="fcQ" class="un-ad" value="${escH(Q)}" placeholder="🔎 문장·날짜로 찾기 (예: 고랑해, 2025.12)" style="width:100%;margin-top:12px;padding:10px 12px;border:1px solid #e6dcef;border-radius:10px;font:inherit;box-sizing:border-box"><p class="ad-note" style="margin:6px 2px 0">${Q?`찾은 문장 ${F.length}개`:'최근에 넣은 순서'} · ${Math.min(V.length,F.length)}개 보는 중</p>
+  <div class="ad-list" style="margin-top:8px">${V.map(x=>`<div class="ad-row${x.active?'':' off'}"><div class="ad-tx un-ad"><textarea data-ft="${x.id}" rows="2" maxlength="200">${escH(x.text)}</textarea><input data-fs="${x.id}" value="${escH(x.source||'')}" maxlength="40" placeholder="출처 (예: 위버스 댓글 · 2025.12.03)"></div>
+    <div class="ad-act"><button data-fca="save" data-id="${x.id}">저장</button><button data-fca="hide" data-id="${x.id}">${x.active?'숨기기':'보이기'}</button><button class="ad-del" data-fca="del" data-id="${x.id}">삭제</button></div></div>`).join('')}</div>${F.length>V.length?`<button data-fca="more" style="display:block;margin:12px auto 0;padding:10px 18px;border-radius:10px">더 보기 (${F.length-V.length}개 남음)</button>`:''}`:'<p class="ad-empty">아직 넣은 한마디가 없어요</p>'}`}
+adm.addEventListener('input',e=>{if(AD.tab!=='fortune'||e.target.id!=='fcQ')return;clearTimeout(AD.fcT);const v=e.target.value;
+  AD.fcT=setTimeout(()=>{AD.fcQ=v;AD.fcN=200;adFcRender();const i=$('#fcQ');if(i){i.focus();i.setSelectionRange(v.length,v.length)}},250)});
 adm.addEventListener('click',async e=>{if(AD.tab!=='fortune'||!AD.fc)return;const b=e.target.closest('[data-fca]');if(!b)return;const a=b.dataset.fca,id=b.dataset.id,x=AD.fc.find(y=>y.id===id);
+  if(a==='more'){AD.fcN=(AD.fcN||200)+200;adFcRender();return}
   const done=()=>{FC.loaded=false;FC.bag=[];adFcRender()};
   if(a==='add'){const rows=$('#fcT').value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const i=s.lastIndexOf('|');return i>0?{text:s.slice(0,i).trim(),source:s.slice(i+1).trim()}:{text:s,source:''}}).filter(r=>r.text);
     if(!rows.length)return $('#fcM').textContent='넣을 문장이 없어요';const bad=rows.find(r=>r.text.length>200||r.source.length>40);if(bad)return $('#fcM').textContent=`너무 길어요 (문장 200자 · 출처 40자까지): ${bad.text.slice(0,20)}…`;
