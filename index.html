@@ -4756,9 +4756,34 @@ function adFcRender(){const L=AD.fc,Q=(AD.fcQ||'').trim(),F=Q?L.filter(x=>(x.tex
   $('#adBody').innerHTML=`<div class="ad-bar"><span>쭈니의 한마디 ${L.filter(x=>x.active).length}개${L.some(x=>!x.active)?` · 숨김 ${L.filter(x=>!x.active).length}`:''}</span></div>
   <div class="ad-hp un-ad"><b>한꺼번에 넣기</b><p class="ad-note" style="margin:0">한 줄에 하나씩 적어 주세요. 출처는 <b>|</b> 뒤에 적어요. 예) 하츄 오늘도 고마워요 | 위버스 댓글 · 2025.12.03</p>
     <textarea id="fcT" rows="5" placeholder="쭈니가 한 말 | 출처"></textarea><div class="ad-hpm"><button class="on" data-fca="add">넣기</button><span class="ad-note" id="fcM"></span></div></div>
+  <div class="ad-hp un-ad" style="margin-top:10px"><b>CSV 파일로 넣기</b><p class="ad-note" style="margin:0">주은 위버스 댓글 CSV(날짜 · 시간 · 팬이 남긴 글 · 주은 댓글)를 고르면 <b>새 댓글만</b> 자동으로 들어가요. 이미 있는 문장 · 이모지만 있는 댓글 · 200자 넘는 댓글은 건너뛰어요.</p>
+    <div class="ad-hpm"><label class="on" style="cursor:pointer;display:inline-block;padding:8px 14px;border-radius:10px;background:#251b3a;color:#fff;font-weight:700">📂 CSV 고르기<input type="file" id="fcF" accept=".csv,text/csv" hidden></label><span class="ad-note" id="fcFM"></span></div></div>
   ${L.length?`<input id="fcQ" class="un-ad" value="${escH(Q)}" placeholder="🔎 문장·날짜로 찾기 (예: 고랑해, 2025.12)" style="width:100%;margin-top:12px;padding:10px 12px;border:1px solid #e6dcef;border-radius:10px;font:inherit;box-sizing:border-box"><p class="ad-note" style="margin:6px 2px 0">${Q?`찾은 문장 ${F.length}개`:'최근에 넣은 순서'} · ${Math.min(V.length,F.length)}개 보는 중</p>
   <div class="ad-list" style="margin-top:8px">${V.map(x=>`<div class="ad-row${x.active?'':' off'}"><div class="ad-tx un-ad"><textarea data-ft="${x.id}" rows="2" maxlength="200">${escH(x.text)}</textarea><input data-fs="${x.id}" value="${escH(x.source||'')}" maxlength="40" placeholder="출처 (예: 위버스 댓글 · 2025.12.03)"></div>
     <div class="ad-act"><button data-fca="save" data-id="${x.id}">저장</button><button data-fca="hide" data-id="${x.id}">${x.active?'숨기기':'보이기'}</button><button class="ad-del" data-fca="del" data-id="${x.id}">삭제</button></div></div>`).join('')}</div>${F.length>V.length?`<button data-fca="more" style="display:block;margin:12px auto 0;padding:10px 18px;border-radius:10px">더 보기 (${F.length-V.length}개 남음)</button>`:''}`:'<p class="ad-empty">아직 넣은 한마디가 없어요</p>'}`}
+function fcCsv(t){const R=[];let row=[],f='',q=false;t=t.replace(/^\ufeff/,'');
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===','){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.some(x=>x!==''))R.push(row);row=[]}
+    else f+=c}
+  row.push(f);if(row.some(x=>x!==''))R.push(row);return R}
+adm.addEventListener('change',async e=>{if(AD.tab!=='fortune'||e.target.id!=='fcF')return;const inp=e.target,file=inp.files&&inp.files[0];if(!file)return;
+  const M=t=>{const m=$('#fcFM');if(m)m.textContent=t};
+  try{M('파일 읽는 중…');const R=fcCsv(await file.text());if(!R.length)return M('빈 파일이에요');
+    const H=R[0].map(h=>h.trim());let ti=H.indexOf('주은 댓글'),di=H.indexOf('날짜');const hasH=ti>=0;
+    if(!hasH){ti=R[0].length-1;di=0}
+    const have=new Set(AD.fc.map(x=>x.text)),rows=[];let sk=0;
+    for(const r of (hasH?R.slice(1):R).reverse()){const t=(r[ti]||'').replace(/\s+/g,' ').trim();
+      if(!t||!/[\p{L}\p{N}]/u.test(t)||t.length>200||have.has(t)){sk++;continue}
+      have.add(t);const d=(r[di]||'').trim();rows.push({text:t,source:d?('위버스 댓글 · '+d).slice(0,40):'위버스 댓글'})}
+    if(!rows.length){inp.value='';return M(`새로 넣을 댓글이 없어요 (건너뜀 ${sk}개)`)}
+    let mx=Math.max(0,...AD.fc.map(y=>y.sort||0)),done=0;
+    for(let i=0;i<rows.length;i+=500){const ch=rows.slice(i,i+500).map(r=>({...r,sort:++mx}));
+      const r=await sb.from('fortunes').insert(ch);if(r.error){inp.value='';return M(`${done}개 넣다가 멈췄어요: ${r.error.message}`)}
+      done+=ch.length;M(`넣는 중… ${done} / ${rows.length}`)}
+    FC.loaded=false;FC.bag=[];inp.value='';await adFc();M(`✅ 새 댓글 ${done}개 넣었어요 · 건너뜀 ${sk}개`)}
+  catch(err){inp.value='';M('실패했어요: '+(err&&err.message||err))}});
 adm.addEventListener('input',e=>{if(AD.tab!=='fortune'||e.target.id!=='fcQ')return;clearTimeout(AD.fcT);const v=e.target.value;
   AD.fcT=setTimeout(()=>{AD.fcQ=v;AD.fcN=200;adFcRender();const i=$('#fcQ');if(i){i.focus();i.setSelectionRange(v.length,v.length)}},250)});
 adm.addEventListener('click',async e=>{if(AD.tab!=='fortune'||!AD.fc)return;const b=e.target.closest('[data-fca]');if(!b)return;const a=b.dataset.fca,id=b.dataset.id,x=AD.fc.find(y=>y.id===id);
