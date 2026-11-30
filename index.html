@@ -2563,7 +2563,8 @@ const TURNSTILE_KEY='';   // Supabase에서 캡차(Turnstile)를 켰을 때만: 
 const ROOM_SIZE=5;        // 행성 한 곳에 같이 보이는 대원 수. Pro 플랜이면 8 정도로 늘려도 돼요. 넘치면 다음 행성(#1203-2, -3…)으로 나눠 들어가요
 const BUCKET='uploads';
 
-let sb=null,uid=null,SEND_MS=66,netSend=null,netStarted=false,roomNo=1,netCh=null;
+let sb=null,uid=null,SEND_MS=66,netSend=null,netStarted=false,roomNo=1,netCh=null,netBusy=false;
+const NTAB=Math.random().toString(36).slice(2,8);const nkey=()=>uid+'.'+NTAB;   // 맵 접속 키: 같은 계정이라도 탭(창)마다 따로
 const R={notes:[],gallery:[],montages:[],photos:[],memories:[],fancams:[],liked:new Set(),at:0};
 const pubUrl=p=>`${SB_URL}/storage/v1/object/public/${BUCKET}/${p}`;
 function errMsg(e){const s=String(e&&(e.message||e.code)||e||'');
@@ -2692,27 +2693,32 @@ async function delComment(c,pid){if(!sb){store.set('jc_comments',store.get('jc_c
 
 /* 맵 실시간 접속: 서버가 있으면 Supabase Realtime, 없으면 Claude 미리보기의 room */
 function startNet(){if(netStarted)return;netStarted=true;$('#rpBtn').hidden=false;sbReady.then(()=>sb?startSbRoom():startClaudeRoom())}
-async function startSbRoom(){
-  for(let i=1;i<=40;i++){let active=false;const ch=sb.channel('planet-1203-'+i,{config:{presence:{key:uid},broadcast:{self:false}}});
+async function startSbRoom(){if(netBusy)return;netBusy=true;
+  const retry=()=>setTimeout(()=>{if(!netCh&&!netBusy)netStarted=false},15000);   // 연결이 안 되면 15초 뒤에 다시 시도해요
+  try{const K=nkey();
+  for(let i=1;i<=40;i++){let active=false;const ch=sb.channel('planet-1203-'+i,{config:{presence:{key:K},broadcast:{self:false}}});
     sbRoomHandlers(ch,()=>active);
     const ok=await new Promise(res=>{let done=false;const fin=v=>{if(!done){done=true;res(v)}};
       ch.subscribe(async st=>{if(st==='SUBSCRIBED'){try{await ch.track({n:me.name,c:me.color})}catch(e){}setTimeout(()=>fin(true),700)}
         else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT'||st==='CLOSED')fin(false)});
       setTimeout(()=>fin(false),8000)});
-    if(!ok){sb.removeChannel(ch);return}                        // 실시간 연결이 안 되면 혼자 탐험해요
+    if(!ok){console.warn('맵 실시간 연결 실패: 잠시 뒤 다시 시도해요');sb.removeChannel(ch);retry();return}
     if(Object.keys(ch.presenceState()).length>ROOM_SIZE){await sb.removeChannel(ch);continue}   // 꽉 찼으면 다음 행성으로
+    if(rpOpen){sb.removeChannel(ch);netStarted=false;return}                                  // 그사이 생일파티로 들어갔으면 돌아올 때 다시 붙어요
     active=true;roomNo=i;netCh=ch;
     for(let j=npcs.length-1;j>=0;j--)if(!npcs[j].alien)npcs.splice(j,1); // 진짜 대원이 들어오니 예시 대원은 뺌
-    netSend={pos:o=>ch.send({type:'broadcast',event:'p',payload:{...o,k:uid}}),chat:o=>ch.send({type:'broadcast',event:'c',payload:{say:o.say,n:me.name,k:uid}})};
+    netSend={pos:o=>ch.send({type:'broadcast',event:'p',payload:{...o,k:K}}),chat:o=>ch.send({type:'broadcast',event:'c',payload:{say:o.say,n:me.name,k:K}})};
     lastPres='';ch.presenceState&&sbSync(ch);
     if(i>1)addLog('안내',`사람이 많아서 행성 #1203-${i}에 착륙했어요`,false);
-    return}}
+    return}
+  retry()}
+  catch(e){console.warn(e);retry()}finally{netBusy=false}}
 function sbSync(ch){const st=ch.presenceState(),now=Date.now();online=Math.max(1,Object.keys(st).length);$('#online').textContent=online;
   remotes.forEach((r,k)=>{if(!st[k]&&now-(r.seen||0)>5000)remotes.delete(k)})}
 function sbRoomHandlers(ch,isActive){
   ch.on('presence',{event:'sync'},()=>{if(isActive())sbSync(ch)})
-    .on('presence',{event:'join'},({key})=>{if(isActive()&&key!==uid)lastPres=''})   // 새로 온 대원에게 내 위치를 다시 알려 줌
-    .on('broadcast',{event:'p'},({payload:pr})=>{if(!isActive()||!pr||pr.k===uid||typeof pr.x!=='number'||typeof pr.y!=='number')return;
+    .on('presence',{event:'join'},({key})=>{if(isActive()&&key!==nkey())lastPres=''})   // 새로 온 대원에게 내 위치를 다시 알려 줌
+    .on('broadcast',{event:'p'},({payload:pr})=>{if(!isActive()||!pr||pr.k===nkey()||typeof pr.x!=='number'||typeof pr.y!=='number')return;
       let r=remotes.get(pr.k);if(!r){r={x:pr.x,y:pr.y,dir:'down',walk:false,frame:0,ft:0,say:'',sayT:0};remotes.set(pr.k,r)}
       r.seen=Date.now();r.tx=Math.max(0,Math.min(WW,pr.x));r.ty=Math.max(0,Math.min(WH,pr.y));r.face=DL[pr.d]||'down';
       r.name=clean(pr.n,10)||'대원';r.color=typeof pr.c==='string'&&/^#[0-9a-f]{6}$/i.test(pr.c)?pr.c:'#ff6f91'})
@@ -2978,8 +2984,8 @@ function vLyrics(){const LY=lyrList(),B=bgmList();
 function lyrOpen(i){rpShow('lyrics');if(BGM.on!==false)bgmPlay();if(i>0){const c=$('#lyv'+i);if(c)setTimeout(()=>c.scrollIntoView({block:'center'}),30)}}
 function rpShow(v){if(v!=='lyrics')lyrStop();if(v==='lounge')return openLounge();rpView=v;rp.innerHTML=rp._h=VIEWS[v]();rp.scrollTop=0;if(v==='cams')pull().then(()=>{if(rpView==='cams')rpRefresh()});if(v==='archive')updLast()}
 function rpRefresh(){if(!rpOpen||rpView==='lounge'||rpView==='lyrics')return;const st=rp.scrollTop,html=VIEWS[rpView]();if(html===rp._h)return;const sl=[...rp.querySelectorAll('.rp-row')].map(r=>r.scrollLeft);rp.innerHTML=html;rp._h=html;rp.querySelectorAll('.rp-row').forEach((r,k)=>{if(sl[k])r.scrollLeft=sl[k]});rp.scrollTop=st;if(rpView==='archive')updLast()}
-function openReport(v){if(netCh){sb.removeChannel(netCh);netCh=null;netSend=null;remotes.clear();online=1}rpOpen=true;held.length=0;me.tgt=null;$('#enterBtn').hidden=true;$('#rpBtn').hidden=false;$('#startRp').hidden=false;rp.hidden=false;if(v==='print')SFX.print();rpShow(v||'archive');loungeLoad().then(()=>{if(rpView==='archive')rpRefresh()});pull().then(()=>{if(rpView==='archive'||rpView==='msgs')rpRefresh()})}
-function closeReport(){lyrStop();rpOpen=false;rp.hidden=true;rp.innerHTML='';$('#enterBtn').hidden=!near||modalOpen}
+function openReport(v){if(netCh){sb.removeChannel(netCh);netCh=null;netSend=null;remotes.clear();online=1;netStarted=false}rpOpen=true;held.length=0;me.tgt=null;$('#enterBtn').hidden=true;$('#rpBtn').hidden=false;$('#startRp').hidden=false;rp.hidden=false;if(v==='print')SFX.print();rpShow(v||'archive');loungeLoad().then(()=>{if(rpView==='archive')rpRefresh()});pull().then(()=>{if(rpView==='archive'||rpView==='msgs')rpRefresh()})}
+function closeReport(){lyrStop();rpOpen=false;if(!netCh&&!netBusy)netStarted=false;rp.hidden=true;rp.innerHTML='';$('#enterBtn').hidden=!near||modalOpen}
 
 function updLast(){const el=$('#rpLast');if(!el)return;const END=Date.UTC(2026,11,13,15,0),left=END-Date.now();
   if(left>0){const d=Math.floor(left/864e5),h=Math.floor(left/36e5)%24,m=Math.floor(left/6e4)%60,s=Math.floor(left/1e3)%60;
