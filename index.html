@@ -6298,35 +6298,35 @@ function agOpen(title,body,onClose){if($('#arcFs'))return null;const d=document.
   document.body.appendChild(d);try{history.pushState({jc:2},'')}catch(e){}try{SFX.go&&SFX.go()}catch(e){}return d}
 
 /* =====================================================================
-   ⏱ 도전 12.03초: START → 속으로 세다가 딱 12.03초에 STOP. 3초가 지나면 숫자가 숨어요
+   ⏱ 도전 12.03초: START → 딱 12.03초에 STOP. 숫자는 계속 보여요. 횟수 제한 없이 매번 기록에 들어가요
+   명예의 전당: 12.03초와의 오차가 작은 순 (같으면 먼저 세운 기록이 위)
    ===================================================================== */
 function agT12(){
   const d=agOpen('⏱ 도전 12.03초',`<div class="ag-wrap">
-    <p class="ag-desc">START를 누르고 속으로 세다가 <b>딱 12.03초</b>에 STOP!<br>3초가 지나면 숫자가 사라져요. 감으로 맞혀 봐요</p>
+    <p class="ag-desc">START를 누르고 <b>딱 12.03초</b>에 STOP!<br>몇 번이든 다시 도전할 수 있어요. 12.03초에 가장 가까운 기록이 명예의 전당에 올라요</p>
     <div class="t12-lcd" id="t12l"><span id="t12n">00.00</span><small>SEC</small></div>
     <div class="t12-res" id="t12r" aria-live="polite"></div>
     <button class="ag-big" id="t12b">START</button>
-    <label class="ag-opt"><input type="checkbox" id="t12p">연습 모드 (숫자가 계속 보이고, 기록은 안 남아요)</label>
     <div class="ag-mine" id="t12m"></div><div class="ag-board" id="t12k"></div></div>`,()=>{dead=true;cancelAnimationFrame(raf);removeEventListener('keydown',key,true)});
   if(!d)return;
   let st='idle',t0=0,raf=0,dead=false;
-  const n=d.querySelector('#t12n'),l=d.querySelector('#t12l'),r=d.querySelector('#t12r'),b=d.querySelector('#t12b'),p=d.querySelector('#t12p');
+  const n=d.querySelector('#t12n'),l=d.querySelector('#t12l'),r=d.querySelector('#t12r'),b=d.querySelector('#t12b');
   const mine=()=>{const B=AG.best.t1203;d.querySelector('#t12m').innerHTML=B?`내 최고 기록 <b>${(B.detail.ms/1000).toFixed(3)}초</b> · 오차 ±${(B.score/1000).toFixed(3)} · 도전 ${AG.tries.t1203}회`:`도전 ${AG.tries.t1203}회 · 아직 기록이 없어요`;
     d.querySelector('#t12k').innerHTML=agBoard('t1203','🏆 12.03초 명예의 전당')};
   mine();agLoad('t1203').then(()=>{if(!dead)mine()});
-  const loop=()=>{if(dead)return;const ms=performance.now()-t0,show=p.checked||ms<3000;n.textContent=show?agT(ms):'??.??';l.classList.toggle('hide',!show);raf=requestAnimationFrame(loop)};
+  const loop=()=>{if(dead)return;n.textContent=agT(performance.now()-t0);raf=requestAnimationFrame(loop)};
   const press=ts=>{if(dead)return;
-    if(st==='idle'){st='run';t0=ts;b.textContent='STOP';b.classList.add('stop');r.innerHTML='';l.classList.remove('perfect');p.disabled=true;try{SFX.beep()}catch(e){}loop();return}
+    if(st==='idle'){st='run';t0=ts;b.textContent='STOP';b.classList.add('stop');r.innerHTML='';l.classList.remove('perfect');try{SFX.beep()}catch(e){}loop();return}
     if(st!=='run')return;
     const ms=Math.max(0,Math.round(ts-t0)),diff=ms-12030,abs=Math.abs(diff),perfect=Math.floor(ms/10)===1203;
     cancelAnimationFrame(raf);st='lock';l.classList.remove('hide');n.innerHTML=`${agT(ms)}<i>${Math.floor(ms)%10}</i>`;b.classList.remove('stop');b.textContent='…';b.disabled=true;
     const msg=perfect?'🎂 딱 12.03초! 주은이 생일 적중!':abs<=50?'소름… 거의 다 왔어요!':abs<=150?'아깝다! 감이 좋아요':abs<=500?'조금만 더 감 잡으면 돼요!':abs<=1500?'음… 다시 세어 볼까요?':'시간이 우주 여행을 떠났나 봐요 🛸';
     let nb='';
-    if(!p.checked){AG.tries.t1203++;store.set('jc_ag_tries',AG.tries);
-      if(agBetter('t1203',abs,AG.best.t1203&&AG.best.t1203.score)){nb='<span class="nb">🏆 내 최고 기록 갱신!</span>';agSave('t1203',abs,{ms}).then(()=>{if(!dead)mine()})}}
-    r.innerHTML=`<div>${msg}</div><small>${diff===0?'오차 0.000초 · 완벽해요':`${(abs/1000).toFixed(3)}초 ${diff>0?'늦었어요':'빨랐어요'}`}${p.checked?' · 연습 모드':''}</small>${nb}`;
+    AG.tries.t1203++;store.set('jc_ag_tries',AG.tries);
+    if(agBetter('t1203',abs,AG.best.t1203&&AG.best.t1203.score)){nb='<span class="nb">🏆 내 최고 기록 갱신!</span>';agSave('t1203',abs,{ms}).then(()=>{if(!dead)mine()})}
+    r.innerHTML=`<div>${msg}</div><small>${diff===0?'오차 0.000초 · 완벽해요':`${(abs/1000).toFixed(3)}초 ${diff>0?'늦었어요':'빨랐어요'}`}</small>${nb}`;
     if(perfect){l.classList.add('perfect');agConfetti(50);try{SFX.win()}catch(e){}}else try{abs<=150?SFX.ping():SFX.close()}catch(e){}
-    mine();setTimeout(()=>{if(dead)return;st='idle';b.disabled=false;b.textContent='다시 도전';p.disabled=false},700)};
+    mine();setTimeout(()=>{if(dead)return;st='idle';b.disabled=false;b.textContent='다시 도전'},700)};
   /* 누르는 순간을 재요 (손 뗄 때가 아니라) */
   b.addEventListener('pointerdown',e=>{e.preventDefault();b.classList.add('dn');press(e.timeStamp>0&&Math.abs(e.timeStamp-performance.now())<1000?e.timeStamp:performance.now())});
   ['pointerup','pointercancel','pointerleave'].forEach(t=>b.addEventListener(t,()=>b.classList.remove('dn')));
