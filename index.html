@@ -3487,8 +3487,22 @@ function openFourCut(){
     shots=blank();$('#cutAfter').hidden=true;$('#cutImg').hidden=true;cv.hidden=false;draw();ui()});
   document.querySelectorAll('.sheet .fk[data-c]').forEach(b=>b.onclick=()=>{fi=+b.dataset.c;document.querySelectorAll('.sheet .fk[data-c]').forEach(x=>x.classList.toggle('on',x===b));draw();if(!$('#cutAfter').hidden)done()});
   $('#cutFile').addEventListener('change',async e=>{const fs=[...e.target.files].slice(0,L().k);e.target.value='';if(!fs.length)return;
-    const load=f=>new Promise((res,rej)=>{const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=rd.result};rd.onerror=rej;rd.readAsDataURL(f)});
-    try{const ims=await Promise.all(fs.map(load));shots=blank().map((_,k)=>ims[k]||null);done()}catch(err){$('#cutErr').textContent='사진을 읽지 못했어요. 다른 사진으로 해 주세요.'}});
+    /* 여러 장을 한꺼번에 원본 크기로 열면 휴대폰 메모리가 모자라 사진이 깨져요.
+       그래서 한 장씩 차례로 열고, 열자마자 작은 캔버스로 줄인 뒤 원본은 바로 놓아줘요 */
+    $('#cutErr').textContent='사진을 불러오는 중…';
+    const MAX=1200;
+    const load=async f=>{const url=URL.createObjectURL(f);
+      try{const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('decode'));i.src=url});
+        const w=im.naturalWidth,h=im.naturalHeight,s=Math.min(1,MAX/Math.max(w,h)),c=document.createElement('canvas');
+        c.width=Math.max(1,Math.round(w*s));c.height=Math.max(1,Math.round(h*s));c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+        im.src='';return c}
+      finally{URL.revokeObjectURL(url)}};
+    const out=[];let bad=0;
+    for(const f of fs){try{out.push(await load(f))}catch(_){bad++}}
+    if(token!==my)return;
+    if(!out.length){$('#cutErr').textContent='사진을 읽지 못했어요. 다른 사진으로 해 주세요.';return}
+    $('#cutErr').textContent=bad?`${bad}장은 읽지 못해서 빼고 넣었어요.`:'';
+    shots=blank().map((_,k)=>out[k]||null);done()});
   $('#cutRe').onclick=()=>{shots=blank();$('#cutAfter').hidden=true;$('#cutImg').hidden=true;cv.hidden=false;draw();ui();if(mode==='cam')startCam();else $('#cutFile').click()};
   $('#cutPost').onclick=async()=>{const b=$('#cutPost');if(b.disabled)return;b.disabled=true;b.textContent='거는 중…';
     try{await addItem('memories',{img:$('#cutImg').src,t:$('#cutCap').value.trim()||'쭈니와 함께',n:me.name});b.textContent='걸었어요!';$('#cutMsg').textContent='생일파티 쭈니 네컷에 올라갔어요';
